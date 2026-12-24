@@ -11,12 +11,24 @@ import static org.mockito.Mockito.when;
 
 import com.agentforge.agent.core.exception.AgentException;
 import com.agentforge.agent.core.spi.ActionExecutor;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class AgentActionServiceTest {
+
+    @BeforeAll
+    static void initLambdaCache() {
+        // 纯单元测试没有 MyBatis-Plus 启动过程，手动初始化 Lambda 列缓存，
+        // 否则 LambdaUpdateWrapper 解析方法引用时会报 can not find lambda cache。
+        TableInfoHelper.initTableInfo(
+            new MapperBuilderAssistant(new MybatisConfiguration(), ""), AgentActionRequest.class);
+    }
 
     private AgentActionRequestMapper mapper;
     private ActionExecutor executor;
