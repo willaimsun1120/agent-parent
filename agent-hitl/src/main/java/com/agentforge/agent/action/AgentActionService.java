@@ -1,6 +1,7 @@
 package com.agentforge.agent.action;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.agentforge.agent.core.api.AgentPendingActionView;
 import com.agentforge.agent.core.exception.AgentErrorCode;
 import com.agentforge.agent.core.exception.AgentException;
@@ -93,17 +94,32 @@ public class AgentActionService {
             throw new AgentException(AgentErrorCode.ACTION_UNSUPPORTED,
                 "Unsupported action type: " + request.getActionType());
         }
+        // 原子抢占：只有把状态从 PENDING 改成 EXECUTING 的请求才能执行，
+        // 并发 confirm 时其余请求影响行数为 0，直接失败，避免重复执行写操作。
+        if (!transitionStatus(actionId, "PENDING", "EXECUTING")) {
+            throw new AgentException(AgentErrorCode.ACTION_NOT_PENDING,
+                "Action is not pending: " + actionId);
+        }
         log.info("开始执行待确认写操作 actionId={} actionType={} orderNo={}",
             actionId, request.getActionType(), request.getOrderNo());
-        executor.execute(new ActionExecutionContext(
-            request.getActionId(),
-            request.getOrderNo(),
-            request.getPayloadJson(),
-            request.getSessionId(),
-            request.getTraceId()
-        ));
+        try {
+            executor.execute(new ActionExecutionContext(
+                request.getActionId(),
+                request.getOrderNo(),
+                request.getPayloadJson(),
+                request.getSessionId(),
+                request.getTraceId()
+            ));
+        } catch (RuntimeException ex) {
+            // 执行结果不确定时标记 FAILED 而不是回到 PENDING，防止人工重试导致重复执行；
+            // 排查后如需重试，应新建一条 action。
+            transitionStatus(actionId, "EXECUTING", "FAILED");
+            log.warn("写操作执行失败 actionId={} actionType={} message={}",
+                actionId, request.getActionType(), ex.getMessage(), ex);
+            throw ex;
+        }
+        transitionStatus(actionId, "EXECUTING", "EXECUTED");
         request.setStatus("EXECUTED");
-        actionMapper.updateById(request);
         log.info("写操作已确认执行 actionId={} actionType={}", actionId, request.getActionType());
         return request;
     }
@@ -117,11 +133,33 @@ public class AgentActionService {
      */
     public AgentActionRequest reject(String actionId, String reason) {
         AgentActionRequest request = requirePending(actionId);
+        String normalizedReason = reason == null ? "" : reason.trim();
+        int updated = actionMapper.update(null, new LambdaUpdateWrapper<AgentActionRequest>()
+            .eq(AgentActionRequest::getActionId, actionId)
+            .eq(AgentActionRequest::getStatus, "PENDING")
+            .set(AgentActionRequest::getStatus, "REJECTED")
+            .set(AgentActionRequest::getReason, normalizedReason));
+        if (updated == 0) {
+            throw new AgentException(AgentErrorCode.ACTION_NOT_PENDING,
+                "Action is not pending: " + actionId);
+        }
         request.setStatus("REJECTED");
-        request.setReason(reason == null ? "" : reason.trim());
-        actionMapper.updateById(request);
+        request.setReason(normalizedReason);
         log.info("写操作已拒绝 actionId={}", actionId);
         return request;
+    }
+
+    /**
+     * 条件状态迁移：仅当当前状态为 {@code from} 时才更新为 {@code to}。
+     *
+     * @return 是否抢占成功（影响行数为 1）
+     */
+    private boolean transitionStatus(String actionId, String from, String to) {
+        int updated = actionMapper.update(null, new LambdaUpdateWrapper<AgentActionRequest>()
+            .eq(AgentActionRequest::getActionId, actionId)
+            .eq(AgentActionRequest::getStatus, from)
+            .set(AgentActionRequest::getStatus, to));
+        return updated == 1;
     }
 
     /**
