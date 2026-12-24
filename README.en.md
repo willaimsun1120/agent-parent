@@ -28,6 +28,53 @@ The platform layer provides orchestration, RAG, HITL, and observability. Busines
 
 ---
 
+## Architecture Overview
+
+```mermaid
+flowchart TB
+    Client[Client / Admin UI] -->|X-API-Key + X-User-Id| API[AgentController]
+    API --> Orchestrator[AgentOrchestrator<br/>auth · rate limit · injection guard · intent]
+    Orchestrator --> Manual[manual mode]
+    Orchestrator --> LC4J[langchain4j mode]
+    Orchestrator --> AS[agentscope mode]
+    Manual --> Tools[Business tool SPI<br/>order / HR]
+    LC4J --> Tools
+    AS --> Tools
+    Tools --> HITL[HITL write actions<br/>human confirmation]
+    Tools --> RAG[RAG retrieval]
+    RAG --> Vector[(Qdrant / Milvus)]
+    Manual --> Model[Chat model<br/>DashScope / DeepSeek<br/>OpenAI-compatible · failover]
+    LC4J --> Model
+    AS --> Model
+    Orchestrator --> Obs[Observability<br/>trace · token usage · Prometheus]
+    Tools --> DB[(MySQL)]
+    HITL --> DB
+```
+
+## Multi-Model Configuration
+
+Chat models support DashScope (default) and DeepSeek or any OpenAI-compatible provider, switched via environment variables:
+
+```bash
+# Use DeepSeek
+export CHAT_MODEL_PROVIDER=deepseek
+export CHAT_MODEL_API_KEY=sk-your-deepseek-key
+
+# Failover: automatically switch to the backup model on failure
+export CHAT_MODEL_FALLBACK_PROVIDER=deepseek
+export CHAT_MODEL_FALLBACK_API_KEY=sk-backup-key
+```
+
+> Embeddings still use DashScope (DeepSeek has no embedding API); without a key they fall back to local vectors.
+
+## Security
+
+- API auth is on by default: set `APP_API_KEY` before startup and send `X-API-Key` on requests; in the Admin UI, enter the key at the top right and save
+- User identity: send `X-User-Id` (in production, injected by the gateway after JWT verification); tools enforce data ownership so users only access their own orders/tickets
+- Chat endpoints are rate-limited to 60 req/min by default (`app.rate-limit.chat-per-minute`)
+
+---
+
 ## Demos
 
 | Demo | Port | Database | Vector store | Description |

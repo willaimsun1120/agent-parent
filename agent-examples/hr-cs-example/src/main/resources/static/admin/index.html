@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HR 客服 Agent</title>
+  <title>AgentForge HR 客服</title>
   <link rel="stylesheet" href="/admin/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div>
-      <h1>HR 客服 Agent</h1>
+      <h1>AgentForge HR 客服</h1>
       <p>HR 员工查询 + MySQL 知识库 + <span id="vectorStoreTypeLabel">向量库</span> 向量检索 + 多模式 Agent</p>
     </div>
     <nav>
       <input id="apiKeyInput" type="password" placeholder="API Key" autocomplete="off"
              style="padding:6px 10px;border:1px solid #ccc;border-radius:6px;">
       <button id="apiKeySave" type="button">保存 Key</button>
+      <button id="themeToggle" type="button" title="切换深色模式">🌙 深色</button>
       <a href="/actuator/health" target="_blank">Health</a>
       <a href="/actuator/prometheus" target="_blank">Prometheus</a>
       <a href="http://127.0.0.1:3000" target="_blank">Grafana</a>
@@ -213,6 +214,8 @@
 
         <h3>待确认操作 (HITL)</h3>
         <div id="pendingActions" class="pending-actions">加载中...</div>
+        <h3>Token 用量</h3>
+        <div id="tokenUsage" class="token-usage">暂无模型调用</div>
       </div>
 
       <div id="knowledgeHelpPanel" class="side-help hidden">

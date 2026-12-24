@@ -195,7 +195,7 @@ public class HrManualAgentExecutor implements ManualAgentExecutor {
                 根据目前查到的信息：
                 %s
 
-                建议回复员工：请先核对年假余额与已有请假记录；余额不足时申请会被拒绝，可改用事假或调休。
+                温馨提示：请先核对年假余额与已有请假记录；余额不足时申请会被拒绝，可改用事假或调休。
                 """.formatted(bizContext);
         }
         if (question.contains("工资") || question.contains("薪资")) {
@@ -203,7 +203,7 @@ public class HrManualAgentExecutor implements ManualAgentExecutor {
                 根据目前查到的信息：
                 %s
 
-                建议回复员工：若工资状态为延迟发放，常见原因是考勤异常或银行账号问题，请联系 HR 薪酬组核实。
+                温馨提示：若工资状态为延迟发放，常见原因是考勤异常或银行账号问题，请联系 HR 薪酬组核实。
                 """.formatted(bizContext);
         }
         if (question.contains("社保") || question.contains("福利")) {
@@ -211,14 +211,14 @@ public class HrManualAgentExecutor implements ManualAgentExecutor {
                 根据目前查到的信息：
                 %s
 
-                建议回复员工：若福利显示待确认，请引导员工在福利平台完成 enrollment；未开通项需 HR 人工审核变更。
+                温馨提示：若福利显示待确认，请在福利平台完成 enrollment；未开通项需 HR 人工审核变更。
                 """.formatted(bizContext);
         }
         return """
             根据目前查到的信息：
             %s
 
-            请结合上述情况，用通俗语言向员工说明下一步处理方式。
+            如需进一步处理（如提交请假申请），请告诉我，我来协助您操作。
             """.formatted(bizContext);
     }
 }

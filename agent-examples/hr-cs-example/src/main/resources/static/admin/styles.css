@@ -670,3 +670,40 @@ button.is-busy {
     transform: rotate(360deg);
   }
 }
+
+.detail-row { display:flex; justify-content:space-between; gap:16px; padding:5px 0; border-bottom:1px dashed #e2e8f0; font-size:13px; }
+.detail-key { color:#64748b; } .detail-val { color:#0f172a; text-align:right; }
+.token-usage { font-size:13px; color:#475569; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+/* 设计刷新：字体 / 配色 / 按钮 / 面板 */
+:root { --brand:#2563eb; --brand-dark:#1d4ed8; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f1f5f9; }
+body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+.topbar { background:#fff; border-bottom:1px solid var(--line); box-shadow:0 1px 3px rgba(15,23,42,.04); }
+.topbar h1 { font-size:20px; letter-spacing:.2px; }
+.panel { background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 1px 4px rgba(15,23,42,.05); }
+button { border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); padding:6px 12px; cursor:pointer; transition:all .15s; font-size:13px; }
+button:hover { border-color:var(--brand); color:var(--brand); }
+button.primary { background:var(--brand); border-color:var(--brand); color:#fff; padding:8px 18px; font-weight:600; }
+button.primary:hover { background:var(--brand-dark); color:#fff; }
+button.warn { color:#d97706; border-color:#fde68a; background:#fffbeb; }
+button.warn:hover { background:#fef3c7; color:#b45309; }
+.tab.active { background:var(--brand); color:#fff; border-color:var(--brand); }
+input,select,textarea { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+input:focus,select:focus,textarea:focus { outline:2px solid rgba(37,99,235,.25); border-color:var(--brand); }
+.order-item.selected,.side-list-item.selected { border-color:var(--brand); background:#eff6ff; }
+
+/* 深色模式 + 聊天气泡 */
+html[data-theme="dark"] body { background:#0b1220; color:#e2e8f0; }
+html[data-theme="dark"] .topbar, html[data-theme="dark"] .panel { background:#111827; border-color:#1f2937; }
+html[data-theme="dark"] .detail-card { background:#0f172a; border-color:#1f2937; }
+html[data-theme="dark"] .detail-val { color:#e2e8f0; }
+html[data-theme="dark"] button { background:#1f2937; border-color:#374151; color:#e2e8f0; }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background:#0f172a; border-color:#374151; color:#e2e8f0; }
+html[data-theme="dark"] .order-item, html[data-theme="dark"] .side-list-item { background:#0f172a; }
+.chat-bubble { background:#eff6ff; border:1px solid #bfdbfe; border-radius:14px 14px 14px 4px; padding:14px 16px; line-height:1.7; white-space:pre-wrap; font-size:14px; }
+html[data-theme="dark"] .chat-bubble { background:#172554; border-color:#1e3a8a; color:#dbeafe; }
+html[data-theme="dark"] .tabs, html[data-theme="dark"] .mode-switch { background:#0f172a; border-color:#1f2937; }
+html[data-theme="dark"] .order-item.selected, html[data-theme="dark"] .side-list-item.selected { background:#172554; color:#dbeafe; }
+html[data-theme="dark"] .topbar nav a { background:#1f2937; border-color:#374151; color:#e2e8f0; }
+html[data-theme="dark"] .hint { color:#94a3b8; }

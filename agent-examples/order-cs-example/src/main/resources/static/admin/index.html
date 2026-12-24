@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent</title>
+  <title>AgentForge 订单客服</title>
   <link rel="stylesheet" href="/admin/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div>
-      <h1>Agent</h1>
+      <h1>AgentForge 订单客服</h1>
       <p>动态订单模拟 + MySQL 知识库 + <span id="vectorStoreTypeLabel">向量库</span> 向量检索 + 多模式 Agent</p>
     </div>
     <nav>
       <input id="apiKeyInput" type="password" placeholder="API Key" autocomplete="off"
              style="padding:6px 10px;border:1px solid #ccc;border-radius:6px;">
       <button id="apiKeySave" type="button">保存 Key</button>
+      <button id="themeToggle" type="button" title="切换深色模式">🌙 深色</button>
       <a href="/actuator/health" target="_blank">Health</a>
       <a href="/actuator/prometheus" target="_blank">Prometheus</a>
       <a href="http://127.0.0.1:3000" target="_blank">Grafana</a>
@@ -41,6 +42,7 @@
           <h2>订单列表</h2>
           <button id="reloadOrders">刷新</button>
         </div>
+        <input id="orderSearch" type="search" placeholder="搜索订单号 / 用户 / 状态" style="width:100%;margin-bottom:8px;">
         <div id="orders" class="orders"></div>
       </div>
 
@@ -83,7 +85,8 @@
           <div class="panel-title">
             <h2>订单详情</h2>
           </div>
-          <pre id="orderDetail" class="detail"></pre>
+          <div id="orderDetailCard" class="detail-card"></div>
+          <details class="detail-json"><summary>原始 JSON</summary><pre id="orderDetail" class="detail"></pre></details>
 
           <div class="chat-box">
             <h2>客服提问</h2>
@@ -114,7 +117,7 @@
 
           <div class="answer">
             <h2>Agent 回答</h2>
-            <pre id="answer">等待提问</pre>
+            <div id="answer" class="chat-bubble agent">等待提问</div>
           </div>
         </div>
       </div>
@@ -267,6 +270,8 @@
 
         <h3>待确认操作 (HITL)</h3>
         <div id="pendingActions" class="pending-actions">加载中...</div>
+        <h3>Token 用量</h3>
+        <div id="tokenUsage" class="token-usage">暂无模型调用</div>
       </div>
 
       <div id="knowledgeHelpPanel" class="side-help hidden">

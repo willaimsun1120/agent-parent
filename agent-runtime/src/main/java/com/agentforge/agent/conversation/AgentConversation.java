@@ -19,6 +19,8 @@ public class AgentConversation {
     private Long id;
     /** 会话唯一标识（客户端传入或平台生成 sess-uuid） */
     private String sessionId;
+    /** 会话归属用户（X-User-Id），为空表示未绑定身份的本地演示会话 */
+    private String userId;
     /** 会话结构化状态 JSON，列名 session_state */
     @TableField("session_state")
     private String sessionStateJson;
@@ -29,12 +31,14 @@ public class AgentConversation {
 
     public Long getId() { return id; }
     public String getSessionId() { return sessionId; }
+    public String getUserId() { return userId; }
     public String getSessionStateJson() { return sessionStateJson; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 
     public void setId(Long id) { this.id = id; }
     public void setSessionId(String sessionId) { this.sessionId = sessionId; }
+    public void setUserId(String userId) { this.userId = userId; }
     public void setSessionStateJson(String sessionStateJson) { this.sessionStateJson = sessionStateJson; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }

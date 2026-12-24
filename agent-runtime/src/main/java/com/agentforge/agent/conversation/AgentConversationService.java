@@ -1,5 +1,7 @@
 package com.agentforge.agent.conversation;
 
+import com.agentforge.agent.runtime.UserContextHolder;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.agentforge.agent.core.api.AgentConversationMessageView;
 import com.agentforge.agent.core.api.AgentConversationPageView;
@@ -144,6 +146,7 @@ public class AgentConversationService {
      * @return 分页结果（items 为正序）
      */
     public AgentConversationPageView pageTurns(String sessionId, Long beforeId, int limit) {
+        assertSessionOwner(sessionId);
         if (sessionId == null || sessionId.isBlank()) {
             return new AgentConversationPageView(List.of(), false, null);
         }
@@ -217,6 +220,19 @@ public class AgentConversationService {
         return builder.toString();
     }
 
+    /** 会话归属校验：已绑定用户的会话只能被本人读取/续聊。 */
+    private void assertSessionOwner(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        AgentConversation existing = conversationMapper.selectOne(new LambdaQueryWrapper<AgentConversation>()
+            .eq(AgentConversation::getSessionId, sessionId.trim())
+            .last("LIMIT 1"));
+        if (existing != null) {
+            UserContextHolder.assertOwns(existing.getUserId());
+        }
+    }
+
     /** 确保 agent_conversations 中存在该 session 的元数据行。 */
     private void ensureConversation(String sessionId) {
         AgentConversation existing = conversationMapper.selectOne(new LambdaQueryWrapper<AgentConversation>()
@@ -225,7 +241,14 @@ public class AgentConversationService {
         if (existing == null) {
             AgentConversation conversation = new AgentConversation();
             conversation.setSessionId(sessionId);
+            conversation.setUserId(UserContextHolder.currentUserId().orElse(null));
             conversationMapper.insert(conversation);
+        } else {
+            UserContextHolder.assertOwns(existing.getUserId());
+            if (existing.getUserId() == null && UserContextHolder.currentUserId().isPresent()) {
+                existing.setUserId(UserContextHolder.currentUserId().orElse(null));
+                conversationMapper.updateById(existing);
+            }
         }
     }
 }

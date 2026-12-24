@@ -180,8 +180,8 @@ function initApiKeyInput() {
   input.value = storedApiKey();
   save.addEventListener('click', () => {
     localStorage.setItem(API_KEY_STORAGE, input.value.trim());
-    save.textContent = '已保存';
-    setTimeout(() => { save.textContent = '保存 Key'; }, 1500);
+    save.textContent = '已保存，刷新中…';
+    setTimeout(() => location.reload(), 300);
   });
 }
 
@@ -293,6 +293,39 @@ function switchTab(tabName) {
   }
 }
 
+
+const STATUS_LABELS = {
+  COMPLETED: '已完成', PENDING_PAYMENT_CALLBACK: '待支付回调', BENEFIT_FAILED: '权益发放失败',
+  SUCCESS: '成功', FAILED: '失败', PENDING: '处理中', PROCESSING: '处理中',
+  REJECTED: '已拒绝', NONE: '无', ISSUED: '已发放', REFUNDED: '已退款', CANCELLED: '已取消'
+};
+function statusLabel(v) { return v ? (STATUS_LABELS[v] ? `${STATUS_LABELS[v]}（${v}）` : v) : '-'; }
+function renderOrderDetailCard(d) {
+  const box = document.getElementById('orderDetailCard');
+  if (!box) return;
+  const rows = [
+    ['订单号', d.orderNo], ['用户', d.userNo], ['状态', statusLabel(d.status)],
+    ['金额', d.amount != null ? `¥${d.amount}` : '-'],
+    ['支付', statusLabel(d.paymentStatus)], ['支付回调', statusLabel(d.paymentCallbackStatus)],
+    ['退款', statusLabel(d.refundStatus) + (d.refundReason ? ` · ${d.refundReason}` : '')],
+    ['权益', (d.benefits || []).join('；') || '-'],
+    ['支付时间', d.paidAt || '-'], ['完成时间', d.completedAt || '-']
+  ];
+  box.innerHTML = rows.map(([k, v]) =>
+    `<div class="detail-row"><span class="detail-key">${k}</span><span class="detail-val">${v ?? '-'}</span></div>`).join('');
+}
+async function loadTokenUsage() {
+  const box = document.getElementById('tokenUsage');
+  if (!box) return;
+  try {
+    const data = await fetchJson('/api/agent/token-usage');
+    const entries = Object.entries(data || {});
+    box.innerHTML = entries.length ? entries.map(([k, v]) =>
+      `<div class="detail-row"><span class="detail-key">${k}</span><span class="detail-val">${v.calls} 次 · ${v.promptTokens}+${v.completionTokens} tokens · ¥${Number(v.estimatedCostYuan).toFixed(4)}</span></div>`).join('')
+      : '暂无模型调用';
+  } catch { box.textContent = '暂无模型调用'; }
+}
+
 function renderOrderRow(order) {
   const row = document.createElement('div');
   row.className = 'order-row' + (state.selectedOrderNo === order.orderNo ? ' selected' : '');
@@ -302,7 +335,7 @@ function renderOrderRow(order) {
   item.className = 'order-item side-list-item';
   item.innerHTML = `
     <strong>${order.orderNo}</strong>
-    <span>${order.status}</span>
+    <span class="status-badge">${statusLabel(order.status)}</span>
     <small>${order.userNo} · ¥${order.amount}</small>
   `;
   item.onclick = () => loadOrderDetail(order.orderNo);
@@ -311,7 +344,7 @@ function renderOrderRow(order) {
   delBtn.className = 'order-delete warn';
   delBtn.type = 'button';
   delBtn.title = '删除订单及关联数据';
-  delBtn.textContent = '删';
+  delBtn.textContent = '删除';
   delBtn.onclick = (event) => {
     event.stopPropagation();
     deleteOrder(order.orderNo);
@@ -353,6 +386,7 @@ async function loadOrderDetail(orderNo) {
   const detail = await fetchJson(`/api/orders/${orderNo}`);
   state.selectedOrderDetail = detail;
   renderJson('orderDetail', detail);
+  renderOrderDetailCard(detail);
   renderQuestionSuggestions(detail);
   updateOrderWorkspaceVisibility();
   await loadOrders();
@@ -714,6 +748,7 @@ async function confirmAction(actionId) {
   const result = await fetchJson(`/api/agent/actions/${actionId}/confirm`, { method: 'POST' });
   alert(`已执行：${result.actionType} ${result.orderNo}`);
   await loadPendingActions();
+loadTokenUsage();
   if (state.selectedOrderNo) {
     await loadOrderDetail(state.selectedOrderNo);
   }
@@ -728,6 +763,7 @@ async function rejectAction(actionId) {
   });
   alert('已拒绝该操作');
   await loadPendingActions();
+loadTokenUsage();
 }
 
 function startNewSession() {
@@ -778,6 +814,7 @@ async function sendQuestion() {
       `本轮产生 ${response.pendingActions.length} 个待确认操作，请在右侧处理。`;
   }
   await loadPendingActions();
+loadTokenUsage();
 }
 
 document.querySelectorAll('.tab').forEach(btn => {
@@ -807,9 +844,30 @@ loadOrders();
 loadUsers();
 loadVectorStoreInfo();
 loadPendingActions();
+loadTokenUsage();
 switchTab('orders');
 if (state.sessionId) {
   document.getElementById('sessionId').textContent = state.sessionId;
 }
 
 initApiKeyInput();
+
+// 深色模式（localStorage 持久化）
+(function initTheme() {
+  const btn = document.getElementById('themeToggle');
+  const apply = dark => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (btn) btn.textContent = dark ? '☀️ 浅色' : '🌙 深色';
+    localStorage.setItem('agentforge-theme', dark ? 'dark' : 'light');
+  };
+  apply(localStorage.getItem('agentforge-theme') === 'dark');
+  if (btn) btn.onclick = () => apply(document.documentElement.dataset.theme !== 'dark');
+})();
+
+// 订单搜索过滤
+document.getElementById('orderSearch')?.addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#orders .order-row').forEach(row => {
+    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+});

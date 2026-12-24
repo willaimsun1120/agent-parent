@@ -177,8 +177,8 @@ function initApiKeyInput() {
   input.value = storedApiKey();
   save.addEventListener('click', () => {
     localStorage.setItem(API_KEY_STORAGE, input.value.trim());
-    save.textContent = '已保存';
-    setTimeout(() => { save.textContent = '保存 Key'; }, 1500);
+    save.textContent = '已保存，刷新中…';
+    setTimeout(() => location.reload(), 300);
   });
 }
 
@@ -561,3 +561,28 @@ switchTab('employees');
 if (state.sessionId) document.getElementById('sessionId').textContent = state.sessionId;
 
 initApiKeyInput();
+
+async function loadTokenUsage() {
+  const box = document.getElementById('tokenUsage');
+  if (!box) return;
+  try {
+    const data = await fetchJson('/api/agent/token-usage');
+    const entries = Object.entries(data || {});
+    box.innerHTML = entries.length ? entries.map(([k, v]) =>
+      `<div class="detail-row"><span class="detail-key">${k}</span><span class="detail-val">${v.calls} 次 · ${v.promptTokens}+${v.completionTokens} tokens · ¥${Number(v.estimatedCostYuan).toFixed(4)}</span></div>`).join('')
+      : '暂无模型调用';
+  } catch { box.textContent = '暂无模型调用'; }
+}
+loadTokenUsage();
+
+// 深色模式（localStorage 持久化）
+(function initTheme() {
+  const btn = document.getElementById('themeToggle');
+  const apply = dark => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (btn) btn.textContent = dark ? '☀️ 浅色' : '🌙 深色';
+    localStorage.setItem('agentforge-theme', dark ? 'dark' : 'light');
+  };
+  apply(localStorage.getItem('agentforge-theme') === 'dark');
+  if (btn) btn.onclick = () => apply(document.documentElement.dataset.theme !== 'dark');
+})();

@@ -224,8 +224,7 @@ public class OrderManualAgentExecutor implements ManualAgentExecutor {
                 根据目前查到的信息：
                 %s
 
-                建议回复用户：订单完成超过 7 天的，一般无法再申请普通退款；若仍在 7 天内，可协助提交退款申请（需人工确认）。
-                请先核对订单完成时间，再向用户解释具体原因。
+                温馨提示：订单完成超过 7 天的，一般无法再申请普通退款；若仍在 7 天内，我可以协助您提交退款申请（需人工确认）。
                 """.formatted(facts);
         }
         if (question.contains("支付")) {
@@ -233,7 +232,7 @@ public class OrderManualAgentExecutor implements ManualAgentExecutor {
                 根据目前查到的信息：
                 %s
 
-                建议回复用户：若钱已扣但订单仍显示待确认，可能是支付结果同步延迟，请勿重复付款；请联系运营核实支付记录并补做确认。
+                温馨提示：若钱已扣但订单仍显示待确认，可能是支付结果同步延迟，请勿重复付款；您可以联系运营核实支付记录并补做确认。
                 """.formatted(facts);
         }
         if (question.contains("权益") || question.contains("会员")) {
@@ -241,14 +240,14 @@ public class OrderManualAgentExecutor implements ManualAgentExecutor {
                 根据目前查到的信息：
                 %s
 
-                建议回复用户：若权益显示发放失败，请先确认支付是否成功；如因系统超时导致失败，可申请补发（需人工确认）。
+                温馨提示：若权益显示发放失败，请先确认支付是否成功；如因系统超时导致失败，我可以协助您申请补发（需人工确认）。
                 """.formatted(facts);
         }
         return """
             根据目前查到的信息：
             %s
 
-            请结合上述情况，用通俗语言向用户说明下一步处理方式。
+            如需进一步处理（如退款、权益补发），请告诉我，我来协助您操作。
             """.formatted(facts);
     }
 }
