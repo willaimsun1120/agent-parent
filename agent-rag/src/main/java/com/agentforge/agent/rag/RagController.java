@@ -67,7 +67,7 @@ public class RagController {
                                             @RequestParam(defaultValue = "3") int topK,
                                             @RequestParam(required = false) String category) {
         long started = System.currentTimeMillis();
-        log.info("收到 RAG 检索请求 question={} topK={} category={}", question, topK, category);
+        log.info("收到 RAG 检索请求 questionLength={} topK={} category={}", question == null ? 0 : question.length(), topK, category);
         List<KnowledgeDocument> hits = category == null || category.isBlank()
             ? ragSearchService.search(question, topK)
             : ragSearchService.search(question, topK, java.util.Optional.of(category));

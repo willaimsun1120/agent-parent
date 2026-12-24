@@ -4,7 +4,7 @@ import com.agentforge.agent.action.AgentActionService;
 import com.agentforge.agent.clarification.ClarificationService;
 import com.agentforge.agent.core.api.AgentChatRequest;
 import com.agentforge.agent.core.api.AgentChatResponse;
-import com.agentforge.agent.core.config.DashScopeProperties;
+import com.agentforge.agent.core.config.ChatModelProperties;
 import com.agentforge.agent.core.mode.AgentMode;
 import com.agentforge.agent.core.mode.AgentModeHandler;
 import com.agentforge.agent.core.spi.FrameworkToolRegistrar;
@@ -15,8 +15,9 @@ import com.agentforge.agent.prompt.PromptTemplateProvider;
 import com.agentforge.agent.runtime.AgentExecutionSupport;
 import com.agentforge.agent.runtime.FrameworkAgentSupport;
 import com.agentforge.agent.runtime.ListToolCallCollector;
-import dev.langchain4j.model.chat.ChatLanguageModel;
-import dev.langchain4j.model.dashscope.QwenChatModel;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.community.model.dashscope.QwenChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.UserMessage;
 import java.util.ArrayList;
@@ -36,11 +37,11 @@ public class LangChain4jAgentModeHandler extends FrameworkModeSupport implements
     private static final Logger log = LoggerFactory.getLogger(LangChain4jAgentModeHandler.class);
     private static final String FRAMEWORK_NAME = "LangChain4j";
 
-    private final DashScopeProperties dashScopeProperties;
+    private final ChatModelProperties chatModelProperties;
     private final FrameworkToolRegistrar toolRegistrar;
     private final PromptTemplateProvider promptTemplateProvider;
 
-    public LangChain4jAgentModeHandler(DashScopeProperties dashScopeProperties,
+    public LangChain4jAgentModeHandler(ChatModelProperties chatModelProperties,
                                        FrameworkToolRegistrar toolRegistrar,
                                        AgentActionService actionService,
                                        FallbackChatSupport fallbackChat,
@@ -49,7 +50,7 @@ public class LangChain4jAgentModeHandler extends FrameworkModeSupport implements
                                        ClarificationService clarificationService,
                                        PromptTemplateProvider promptTemplateProvider) {
         super(executionSupport, actionService, fallbackChat, fallbackSupport, clarificationService);
-        this.dashScopeProperties = dashScopeProperties;
+        this.chatModelProperties = chatModelProperties;
         this.toolRegistrar = toolRegistrar;
         this.promptTemplateProvider = promptTemplateProvider;
     }
@@ -61,7 +62,7 @@ public class LangChain4jAgentModeHandler extends FrameworkModeSupport implements
 
     @Override
     public AgentChatResponse chat(AgentChatRequest request) {
-        return doChat(request, FRAMEWORK_NAME, dashScopeProperties.enabled());
+        return doChat(request, FRAMEWORK_NAME, chatModelProperties.enabled());
     }
 
     @Override
@@ -94,18 +95,27 @@ public class LangChain4jAgentModeHandler extends FrameworkModeSupport implements
         return buildFrameworkResponse(prepared, started, answer,
             toolCalls.isEmpty() ? toolRegistrar.toolNamesHint() : toolCalls,
             FrameworkAgentSupport.ragHitHints(toolCalls, FRAMEWORK_NAME),
-            "LangChain4j AiServices + QwenChatModel");
+            "LangChain4j AiServices + " + chatModelProperties.providerOrDefault());
     }
 
     private OrderCustomerServiceAssistant buildAssistant(Object tools) {
-        ChatLanguageModel model = new QwenToolResultCompatChatModel(QwenChatModel.builder()
-            .apiKey(dashScopeProperties.apiKey())
-            .modelName(dashScopeProperties.chatModel())
-            .temperature(0.2f)
-            .build());
+        // dashscope 走 Qwen 原生模型；deepseek 等 OpenAI 兼容厂商走 OpenAiChatModel
+        ChatModel delegate = "dashscope".equals(chatModelProperties.providerOrDefault())
+            ? QwenChatModel.builder()
+                .apiKey(chatModelProperties.apiKey())
+                .modelName(chatModelProperties.modelOrDefault())
+                .temperature(0.2f)
+                .build()
+            : OpenAiChatModel.builder()
+                .baseUrl(chatModelProperties.baseUrlOrDefault())
+                .apiKey(chatModelProperties.apiKey())
+                .modelName(chatModelProperties.modelOrDefault())
+                .temperature(0.2)
+                .build();
+        ChatModel model = new QwenToolResultCompatChatModel(delegate);
 
         return AiServices.builder(OrderCustomerServiceAssistant.class)
-            .chatLanguageModel(model)
+            .chatModel(model)
             .tools(tools)
             .systemMessageProvider(memoryId -> promptTemplateProvider.getFrameworkSystem())
             .build();

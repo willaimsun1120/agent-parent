@@ -5,6 +5,9 @@ package com.agentforge.agent.core.exception;
  */
 public enum AgentErrorCode {
 
+    /** 请求参数不合法（为空、超长等） */
+    INVALID_REQUEST,
+
     /** 请求的 mode 未注册对应 {@link com.agentforge.agent.core.mode.AgentModeHandler} */
     MODE_NOT_REGISTERED,
 

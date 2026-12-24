@@ -1,4 +1,4 @@
-package com.agentforge.order.cs.knowledge;
+package com.agentforge.agent.rag.knowledge;
 
 import com.agentforge.agent.vector.core.VectorStore;
 import java.util.List;

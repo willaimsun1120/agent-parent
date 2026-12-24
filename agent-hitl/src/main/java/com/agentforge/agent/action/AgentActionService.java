@@ -9,6 +9,8 @@ import com.agentforge.agent.core.spi.ActionExecutionContext;
 import com.agentforge.agent.core.spi.ActionExecutor;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -75,7 +77,7 @@ public class AgentActionService {
         request.setActionType(actionType);
         request.setOrderNo(orderNo);
         request.setPayloadJson(toJson(payload == null ? Map.of() : payload));
-        request.setStatus("PENDING");
+        request.setStatus(ActionStatus.PENDING.name());
         actionMapper.insert(request);
         log.info("创建待确认写操作 actionId={} actionType={} orderNo={}", actionId, actionType, orderNo);
         return toView(request);
@@ -96,7 +98,7 @@ public class AgentActionService {
         }
         // 原子抢占：只有把状态从 PENDING 改成 EXECUTING 的请求才能执行，
         // 并发 confirm 时其余请求影响行数为 0，直接失败，避免重复执行写操作。
-        if (!transitionStatus(actionId, "PENDING", "EXECUTING")) {
+        if (!transitionStatus(actionId, ActionStatus.PENDING, ActionStatus.EXECUTING)) {
             throw new AgentException(AgentErrorCode.ACTION_NOT_PENDING,
                 "Action is not pending: " + actionId);
         }
@@ -113,14 +115,15 @@ public class AgentActionService {
         } catch (RuntimeException ex) {
             // 执行结果不确定时标记 FAILED 而不是回到 PENDING，防止人工重试导致重复执行；
             // 排查后如需重试，应新建一条 action。
-            transitionStatus(actionId, "EXECUTING", "FAILED");
+            transitionStatus(actionId, ActionStatus.EXECUTING, ActionStatus.FAILED);
             log.warn("写操作执行失败 actionId={} actionType={} message={}",
                 actionId, request.getActionType(), ex.getMessage(), ex);
             throw ex;
         }
-        transitionStatus(actionId, "EXECUTING", "EXECUTED");
-        request.setStatus("EXECUTED");
-        log.info("写操作已确认执行 actionId={} actionType={}", actionId, request.getActionType());
+        transitionStatus(actionId, ActionStatus.EXECUTING, ActionStatus.EXECUTED);
+        request.setStatus(ActionStatus.EXECUTED.name());
+        log.info("AUDIT action=CONFIRM actionId={} actionType={} orderNo={} sessionId={} traceId={}",
+            actionId, request.getActionType(), request.getOrderNo(), request.getSessionId(), request.getTraceId());
         return request;
     }
 
@@ -136,17 +139,37 @@ public class AgentActionService {
         String normalizedReason = reason == null ? "" : reason.trim();
         int updated = actionMapper.update(null, new LambdaUpdateWrapper<AgentActionRequest>()
             .eq(AgentActionRequest::getActionId, actionId)
-            .eq(AgentActionRequest::getStatus, "PENDING")
-            .set(AgentActionRequest::getStatus, "REJECTED")
+            .eq(AgentActionRequest::getStatus, ActionStatus.PENDING.name())
+            .set(AgentActionRequest::getStatus, ActionStatus.REJECTED.name())
             .set(AgentActionRequest::getReason, normalizedReason));
         if (updated == 0) {
             throw new AgentException(AgentErrorCode.ACTION_NOT_PENDING,
                 "Action is not pending: " + actionId);
         }
-        request.setStatus("REJECTED");
+        request.setStatus(ActionStatus.REJECTED.name());
         request.setReason(normalizedReason);
-        log.info("写操作已拒绝 actionId={}", actionId);
+        log.info("AUDIT action=REJECT actionId={} actionType={} orderNo={} sessionId={} traceId={} reason={}",
+            actionId, request.getActionType(), request.getOrderNo(), request.getSessionId(), request.getTraceId(), normalizedReason);
         return request;
+    }
+
+    /**
+     * 将超过 {@code ttl} 仍未处理的 PENDING 操作批量标记为 EXPIRED，避免待确认项无限堆积。
+     *
+     * @param ttl 待确认有效期
+     * @return 本次过期的操作数
+     */
+    public int expireStalePending(Duration ttl) {
+        LocalDateTime cutoff = LocalDateTime.now().minus(ttl);
+        int updated = actionMapper.update(null, new LambdaUpdateWrapper<AgentActionRequest>()
+            .eq(AgentActionRequest::getStatus, ActionStatus.PENDING.name())
+            .lt(AgentActionRequest::getCreatedAt, cutoff)
+            .set(AgentActionRequest::getStatus, ActionStatus.EXPIRED.name())
+            .set(AgentActionRequest::getReason, "expired after " + ttl));
+        if (updated > 0) {
+            log.info("过期 {} 条超时未确认的写操作 ttl={}", updated, ttl);
+        }
+        return updated;
     }
 
     /**
@@ -154,11 +177,11 @@ public class AgentActionService {
      *
      * @return 是否抢占成功（影响行数为 1）
      */
-    private boolean transitionStatus(String actionId, String from, String to) {
+    private boolean transitionStatus(String actionId, ActionStatus from, ActionStatus to) {
         int updated = actionMapper.update(null, new LambdaUpdateWrapper<AgentActionRequest>()
             .eq(AgentActionRequest::getActionId, actionId)
-            .eq(AgentActionRequest::getStatus, from)
-            .set(AgentActionRequest::getStatus, to));
+            .eq(AgentActionRequest::getStatus, from.name())
+            .set(AgentActionRequest::getStatus, to.name()));
         return updated == 1;
     }
 
@@ -171,7 +194,7 @@ public class AgentActionService {
     public List<AgentPendingActionView> listPending(String sessionId) {
         return actionMapper.selectList(new LambdaQueryWrapper<AgentActionRequest>()
                 .eq(AgentActionRequest::getSessionId, sessionId)
-                .eq(AgentActionRequest::getStatus, "PENDING")
+                .eq(AgentActionRequest::getStatus, ActionStatus.PENDING.name())
                 .orderByDesc(AgentActionRequest::getCreatedAt))
             .stream()
             .map(this::toView)
@@ -200,7 +223,7 @@ public class AgentActionService {
      */
     public List<AgentPendingActionView> listAllPending() {
         return actionMapper.selectList(new LambdaQueryWrapper<AgentActionRequest>()
-                .eq(AgentActionRequest::getStatus, "PENDING")
+                .eq(AgentActionRequest::getStatus, ActionStatus.PENDING.name())
                 .orderByDesc(AgentActionRequest::getCreatedAt))
             .stream()
             .map(this::toView)
@@ -214,7 +237,7 @@ public class AgentActionService {
         if (request == null) {
             throw new AgentException(AgentErrorCode.ACTION_NOT_FOUND, "Action not found: " + actionId);
         }
-        if (!"PENDING".equals(request.getStatus())) {
+        if (!ActionStatus.PENDING.name().equals(request.getStatus())) {
             throw new AgentException(AgentErrorCode.ACTION_NOT_PENDING,
                 "Action is not pending: " + request.getStatus());
         }

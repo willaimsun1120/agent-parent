@@ -25,7 +25,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 })
 @MapperScan(basePackages = {
     "com.agentforge.order.cs.order",      // 订单 / 支付 / 退款 / 权益
-    "com.agentforge.order.cs.knowledge"  // 知识库文章与切片
+    "com.agentforge.agent.rag.knowledge"  // 知识库文章与切片
 })
 @EnableConfigurationProperties({
     AgentPlatformProperties.class,

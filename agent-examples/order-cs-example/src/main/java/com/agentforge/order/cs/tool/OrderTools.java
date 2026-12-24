@@ -82,7 +82,7 @@ public class OrderTools {
      * @return 订单详情 JSON
      */
     public String getOrderDetail(String orderNo) {
-        return recordToolCall("getOrderDetail", Map.of("orderNo", orderNo), () -> toJson(orderService.getOrderDetail(orderNo)));
+        return recordToolCall("getOrderDetail", Map.of("orderNo", orderNo), () -> toJson(ownedOrderDetail(orderNo)));
     }
 
     /**
@@ -93,7 +93,7 @@ public class OrderTools {
      */
     public String getPaymentStatus(String orderNo) {
         return recordToolCall("getPaymentStatus", Map.of("orderNo", orderNo), () -> {
-            OrderDetail detail = orderService.getOrderDetail(orderNo);
+            OrderDetail detail = ownedOrderDetail(orderNo);
             return toJson(Map.of(
                 "orderNo", orderNo,
                 "paymentStatus", detail.paymentStatus(),
@@ -110,7 +110,7 @@ public class OrderTools {
      */
     public String getRefundStatus(String orderNo) {
         return recordToolCall("getRefundStatus", Map.of("orderNo", orderNo), () -> {
-            OrderDetail detail = orderService.getOrderDetail(orderNo);
+            OrderDetail detail = ownedOrderDetail(orderNo);
             return toJson(Map.of(
                 "orderNo", orderNo,
                 "refundStatus", detail.refundStatus(),
@@ -127,9 +127,16 @@ public class OrderTools {
      */
     public String getBenefitStatus(String orderNo) {
         return recordToolCall("getBenefitStatus", Map.of("orderNo", orderNo), () -> {
-            OrderDetail detail = orderService.getOrderDetail(orderNo);
+            OrderDetail detail = ownedOrderDetail(orderNo);
             return toJson(Map.of("orderNo", orderNo, "benefits", detail.benefits()));
         });
+    }
+
+    /** 查询订单并校验归属：已登录用户只能访问自己的订单。 */
+    private OrderDetail ownedOrderDetail(String orderNo) {
+        OrderDetail detail = orderService.getOrderDetail(orderNo);
+        com.agentforge.agent.runtime.UserContextHolder.assertOwns(detail.userNo());
+        return detail;
     }
 
     /**
@@ -152,7 +159,7 @@ public class OrderTools {
      */
     public List<KnowledgeDocument> searchKnowledge(String question, Optional<String> category) {
         long started = System.currentTimeMillis();
-        log.info("开始调用知识库检索工具 question={} category={}", question, category.orElse("-"));
+        log.info("开始调用知识库检索工具 questionLength={} category={}", question == null ? 0 : question.length(), category.orElse("-"));
         List<KnowledgeDocument> hits = ragSearchService.search(question, 3, category);
         saveToolLog("searchKnowledge", toJson(Map.of("question", question, "category", category.orElse(""))),
             "命中文档数: " + hits.size(), System.currentTimeMillis() - started, true);
@@ -169,7 +176,7 @@ public class OrderTools {
     public String submitRefundRequest(String orderNo, String reason) {
         return recordToolCall("submitRefundRequest", Map.of("orderNo", orderNo, "reason", reason), () -> {
             // 先校验订单存在
-            orderService.getOrderDetail(orderNo);
+            ownedOrderDetail(orderNo);
             AgentPendingActionView action = actionService.createPending(
                 "SUBMIT_REFUND", orderNo, Map.of("reason", reason == null ? "" : reason),
                 resolveSessionId(), resolveTraceId());
@@ -190,7 +197,7 @@ public class OrderTools {
     public String retryBenefitIssue(String orderNo) {
         return recordToolCall("retryBenefitIssue", Map.of("orderNo", orderNo), () -> {
             try {
-                OrderDetail detail = orderService.getOrderDetail(orderNo);
+                OrderDetail detail = ownedOrderDetail(orderNo);
                 // 仅当订单或权益处于失败态时才允许申请重试
                 if (!"BENEFIT_FAILED".equals(detail.status())
                     && detail.benefits().stream().noneMatch(item -> item.contains(":FAILED"))) {

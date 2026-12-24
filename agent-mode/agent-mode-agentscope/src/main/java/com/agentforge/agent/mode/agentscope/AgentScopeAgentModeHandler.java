@@ -4,7 +4,7 @@ import com.agentforge.agent.action.AgentActionService;
 import com.agentforge.agent.clarification.ClarificationService;
 import com.agentforge.agent.core.api.AgentChatRequest;
 import com.agentforge.agent.core.api.AgentChatResponse;
-import com.agentforge.agent.core.config.DashScopeProperties;
+import com.agentforge.agent.core.config.ChatModelProperties;
 import com.agentforge.agent.core.mode.AgentMode;
 import com.agentforge.agent.core.mode.AgentModeHandler;
 import com.agentforge.agent.core.spi.FrameworkToolRegistrar;
@@ -18,7 +18,9 @@ import com.agentforge.agent.runtime.ListToolCallCollector;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.UserMessage;
+import io.agentscope.core.model.ChatModelBase;
 import io.agentscope.core.model.DashScopeChatModel;
+import io.agentscope.core.model.OpenAIChatModel;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.tool.Toolkit;
 import java.util.ArrayList;
@@ -38,12 +40,12 @@ public class AgentScopeAgentModeHandler extends FrameworkModeSupport implements 
     private static final Logger log = LoggerFactory.getLogger(AgentScopeAgentModeHandler.class);
     private static final String FRAMEWORK_NAME = "AgentScope";
 
-    private final DashScopeProperties dashScopeProperties;
+    private final ChatModelProperties chatModelProperties;
     private final FrameworkToolRegistrar toolRegistrar;
     private final AgentScopeRuntimeInfo runtimeInfo;
     private final PromptTemplateProvider promptTemplateProvider;
 
-    public AgentScopeAgentModeHandler(DashScopeProperties dashScopeProperties,
+    public AgentScopeAgentModeHandler(ChatModelProperties chatModelProperties,
                                       FrameworkToolRegistrar toolRegistrar,
                                       AgentActionService actionService,
                                       FallbackChatSupport fallbackChat,
@@ -53,7 +55,7 @@ public class AgentScopeAgentModeHandler extends FrameworkModeSupport implements 
                                       AgentScopeRuntimeInfo runtimeInfo,
                                       PromptTemplateProvider promptTemplateProvider) {
         super(executionSupport, actionService, fallbackChat, fallbackSupport, clarificationService);
-        this.dashScopeProperties = dashScopeProperties;
+        this.chatModelProperties = chatModelProperties;
         this.toolRegistrar = toolRegistrar;
         this.runtimeInfo = runtimeInfo;
         this.promptTemplateProvider = promptTemplateProvider;
@@ -66,7 +68,7 @@ public class AgentScopeAgentModeHandler extends FrameworkModeSupport implements 
 
     @Override
     public AgentChatResponse chat(AgentChatRequest request) {
-        return doChat(request, FRAMEWORK_NAME, dashScopeProperties.enabled());
+        return doChat(request, FRAMEWORK_NAME, chatModelProperties.enabled());
     }
 
     @Override
@@ -123,12 +125,20 @@ public class AgentScopeAgentModeHandler extends FrameworkModeSupport implements 
             log.info("AgentScope ReAct 调用工具 toolName={} input={}", toolUse.getName(), input);
         });
 
-        DashScopeChatModel model = DashScopeChatModel.builder()
-            .apiKey(dashScopeProperties.apiKey())
-            .modelName(dashScopeProperties.chatModel())
-            .stream(false)
-            .enableThinking(false)
-            .build();
+        // dashscope 走原生模型；deepseek 等 OpenAI 兼容厂商走 OpenAIChatModel
+        ChatModelBase model = "dashscope".equals(chatModelProperties.providerOrDefault())
+            ? DashScopeChatModel.builder()
+                .apiKey(chatModelProperties.apiKey())
+                .modelName(chatModelProperties.modelOrDefault())
+                .stream(false)
+                .enableThinking(false)
+                .build()
+            : OpenAIChatModel.builder()
+                .baseUrl(chatModelProperties.baseUrlOrDefault())
+                .apiKey(chatModelProperties.apiKey())
+                .modelName(chatModelProperties.modelOrDefault())
+                .stream(false)
+                .build();
 
         return ReActAgent.builder()
             .name("framework-agent")

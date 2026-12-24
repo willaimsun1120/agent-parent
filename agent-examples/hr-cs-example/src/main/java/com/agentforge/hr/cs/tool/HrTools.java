@@ -91,7 +91,7 @@ public class HrTools {
 
     public List<KnowledgeDocument> searchKnowledge(String question, Optional<String> category) {
         long started = System.currentTimeMillis();
-        log.info("开始调用知识库检索工具 question={} category={}", question, category.orElse("-"));
+        log.info("开始调用知识库检索工具 questionLength={} category={}", question == null ? 0 : question.length(), category.orElse("-"));
         List<KnowledgeDocument> hits = ragSearchService.search(question, 3, category);
         saveToolLog("searchKnowledge", toJson(Map.of("question", question, "category", category.orElse(""))),
             "命中文档数: " + hits.size(), System.currentTimeMillis() - started, true);

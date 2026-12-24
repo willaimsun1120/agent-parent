@@ -3,7 +3,6 @@ package com.agentforge.hr.cs.mode;
 import com.agentforge.agent.action.AgentActionService;
 import com.agentforge.agent.core.api.AgentPendingActionView;
 import com.agentforge.agent.core.api.AgentRagHitView;
-import com.agentforge.agent.core.config.DashScopeProperties;
 import com.agentforge.agent.core.api.AgentChatResponse;
 import com.agentforge.agent.core.spi.ManualAgentExecutor;
 import com.agentforge.agent.prompt.PromptTemplateProvider;
@@ -11,6 +10,9 @@ import com.agentforge.agent.rag.CustomerServicePrompts;
 import com.agentforge.agent.rag.KnowledgeDocument;
 import com.agentforge.agent.rag.RagHitViews;
 import com.agentforge.agent.runtime.AgentExecutionSupport;
+import com.agentforge.agent.runtime.OpenAiCompatibleChatClient;
+import com.agentforge.agent.runtime.StreamSinkHolder;
+import com.agentforge.agent.runtime.UserContextHolder;
 import com.agentforge.hr.cs.tool.HrTools;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,10 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 
 @Component
 public class HrManualAgentExecutor implements ManualAgentExecutor {
@@ -36,23 +35,20 @@ public class HrManualAgentExecutor implements ManualAgentExecutor {
 
     private final HrTools hrTools;
     private final AgentActionService actionService;
-    private final DashScopeProperties dashScopeProperties;
+    private final OpenAiCompatibleChatClient chatClient;
     private final AgentExecutionSupport executionSupport;
     private final PromptTemplateProvider promptTemplateProvider;
-    private final RestClient dashScopeClient;
 
     public HrManualAgentExecutor(HrTools hrTools,
                                  AgentActionService actionService,
-                                 DashScopeProperties dashScopeProperties,
+                                 OpenAiCompatibleChatClient chatClient,
                                  AgentExecutionSupport executionSupport,
-                                 PromptTemplateProvider promptTemplateProvider,
-                                 RestClient.Builder builder) {
+                                 PromptTemplateProvider promptTemplateProvider) {
         this.hrTools = hrTools;
         this.actionService = actionService;
-        this.dashScopeProperties = dashScopeProperties;
+        this.chatClient = chatClient;
         this.executionSupport = executionSupport;
         this.promptTemplateProvider = promptTemplateProvider;
-        this.dashScopeClient = builder.baseUrl("https://dashscope.aliyuncs.com").build();
     }
 
     @Override
@@ -65,6 +61,7 @@ public class HrManualAgentExecutor implements ManualAgentExecutor {
         List<String> toolCalls = new ArrayList<>();
         List<AgentPendingActionView> pendingActions = new ArrayList<>();
         Optional<String> empNo = extractEmpNo(question);
+        empNo.ifPresent(UserContextHolder::assertOwns);
         if (empNo.isEmpty() && context.history() != null && !context.history().isBlank()) {
             empNo = extractEmpNo(context.history());
             if (empNo.isPresent()) {
@@ -169,39 +166,24 @@ public class HrManualAgentExecutor implements ManualAgentExecutor {
 
     private String generateAnswer(String question, String history, String bizContext, List<KnowledgeDocument> ragHits) {
         String policyContext = CustomerServicePrompts.formatPolicyContext(ragHits);
-        if (!dashScopeProperties.enabled()) {
-            log.info("未配置 DASHSCOPE_API_KEY，手写模式使用本地模板回答");
+        if (!chatClient.enabled()) {
+            log.info("未配置对话模型 API Key，手写模式使用本地模板回答");
             return fallbackAnswer(question, bizContext, policyContext);
         }
         try {
-            Map<String, Object> response = dashScopeClient.post()
-                .uri("/api/v1/services/aigc/text-generation/generation")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + dashScopeProperties.apiKey())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of(
-                    "model", dashScopeProperties.chatModel(),
-                    "input", Map.of("messages", List.of(
-                        Map.of("role", "system", "content", promptTemplateProvider.getManualSystem()),
-                        Map.of("role", "user", "content",
-                            promptTemplateProvider.manualUserPrompt(question, history, bizContext, policyContext))
-                    )),
-                    "parameters", Map.of("result_format", "message")
-                ))
-                .retrieve()
-                .body(Map.class);
-            return parseDashScopeAnswer(response);
+            String system = promptTemplateProvider.getManualSystem();
+            String user = promptTemplateProvider.manualUserPrompt(question, history, bizContext, policyContext);
+            return StreamSinkHolder.peek()
+                .map(sink -> {
+                    String streamed = chatClient.streamChat(system, user, sink);
+                    StreamSinkHolder.markStreamed();
+                    return streamed;
+                })
+                .orElseGet(() -> chatClient.chat(system, user));
         } catch (RuntimeException ex) {
-            log.warn("手写模式 DashScope Qwen 调用失败，使用本地模板回答 message={}", ex.getMessage());
+            log.warn("手写模式模型调用失败，使用本地模板回答 message={}", ex.getMessage());
             return fallbackAnswer(question, bizContext, policyContext);
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private String parseDashScopeAnswer(Map<String, Object> response) {
-        Map<String, Object> output = (Map<String, Object>) response.get("output");
-        Map<String, Object> choices0 = (Map<String, Object>) ((List<Object>) output.get("choices")).get(0);
-        Map<String, Object> message = (Map<String, Object>) choices0.get("message");
-        return String.valueOf(message.get("content"));
     }
 
     private String fallbackAnswer(String question, String bizContext, String policyContext) {

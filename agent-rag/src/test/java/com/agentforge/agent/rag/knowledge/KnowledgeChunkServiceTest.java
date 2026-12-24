@@ -1,4 +1,4 @@
-package com.agentforge.order.cs.knowledge;
+package com.agentforge.agent.rag.knowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

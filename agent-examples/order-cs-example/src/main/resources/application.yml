@@ -1,4 +1,5 @@
 server:
+  shutdown: graceful
   port: 8080
 
 spring:
@@ -84,8 +85,19 @@ mybatis-plus:
     banner: false
 
 app:
+  # 对话模型：provider=dashscope 用百炼，provider=deepseek 用 DeepSeek（api-key 填 DeepSeek 的）
+  chat-model:
+    provider: ${CHAT_MODEL_PROVIDER:dashscope}
+    base-url: ${CHAT_MODEL_BASE_URL:}
+    api-key: ${CHAT_MODEL_API_KEY:${DASHSCOPE_API_KEY:sk-xxx}}
+    model: ${CHAT_MODEL_NAME:}
+    # 容灾备用模型（可选）：主模型失败时自动切换
+    fallback-provider: ${CHAT_MODEL_FALLBACK_PROVIDER:}
+    fallback-base-url: ${CHAT_MODEL_FALLBACK_BASE_URL:}
+    fallback-api-key: ${CHAT_MODEL_FALLBACK_API_KEY:}
+    fallback-model: ${CHAT_MODEL_FALLBACK_NAME:}
   security:
-    enabled: ${APP_API_KEY_ENABLED:false}
+    enabled: ${APP_API_KEY_ENABLED:true}
     api-key: ${APP_API_KEY:}
 
 jetcache:

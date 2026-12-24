@@ -109,7 +109,7 @@ public class LangChain4jOrderToolAdapter {
     @Tool(name = "search_knowledge", value = "检索退款、支付、会员权益等客服知识库。回答前必须用原始问题检索一次规则依据。")
     public String searchKnowledge(@P("客服原始问题") String question) {
         return AgentRequestContextHolder.callWith(prepared, () -> {
-            log.info("LangChain4j 工具开始检索知识库 question={}", question);
+            log.info("LangChain4j 工具开始检索知识库 questionLength={}", question == null ? 0 : question.length());
             recordCall("search_knowledge", "question=" + question);
             List<KnowledgeDocument> hits = orderTools.searchKnowledge(question);
             return formatHits(hits);

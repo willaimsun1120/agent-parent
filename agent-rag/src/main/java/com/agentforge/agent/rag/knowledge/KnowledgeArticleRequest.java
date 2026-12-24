@@ -1,4 +1,4 @@
-package com.agentforge.hr.cs.knowledge;
+package com.agentforge.agent.rag.knowledge;
 
 /**
  * 知识库文章创建/更新请求 DTO。

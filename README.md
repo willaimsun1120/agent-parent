@@ -28,6 +28,53 @@
 
 ---
 
+## 架构总览
+
+```mermaid
+flowchart TB
+    Client[客户端 / Admin 后台] -->|X-API-Key + X-User-Id| API[AgentController]
+    API --> Orchestrator[AgentOrchestrator<br/>鉴权·限流·注入防护·意图识别]
+    Orchestrator --> Manual[manual 模式]
+    Orchestrator --> LC4J[langchain4j 模式]
+    Orchestrator --> AS[agentscope 模式]
+    Manual --> Tools[业务工具 SPI<br/>订单 / HR]
+    LC4J --> Tools
+    AS --> Tools
+    Tools --> HITL[HITL 写操作<br/>人工确认后执行]
+    Tools --> RAG[RAG 检索]
+    RAG --> Vector[(Qdrant / Milvus)]
+    Manual --> Model[对话模型<br/>DashScope / DeepSeek<br/>OpenAI 兼容 · 容灾切换]
+    LC4J --> Model
+    AS --> Model
+    Orchestrator --> Obs[可观测<br/>trace · token 用量 · Prometheus]
+    Tools --> DB[(MySQL)]
+    HITL --> DB
+```
+
+## 多模型配置
+
+对话模型支持 DashScope（默认）与 DeepSeek 等 OpenAI 兼容厂商，环境变量切换：
+
+```bash
+# 用 DeepSeek
+export CHAT_MODEL_PROVIDER=deepseek
+export CHAT_MODEL_API_KEY=sk-你的DeepSeekKey
+
+# 容灾：主模型失败自动切备用
+export CHAT_MODEL_FALLBACK_PROVIDER=deepseek
+export CHAT_MODEL_FALLBACK_API_KEY=sk-备用Key
+```
+
+> Embedding 仍走 DashScope（DeepSeek 不提供 Embedding API），未配置时自动降级本地向量。
+
+## 安全说明
+
+- 接口鉴权默认开启：启动前设置 `APP_API_KEY`，请求带 `X-API-Key` 头；Admin 后台右上角填入 Key 保存即可
+- 用户身份：请求带 `X-User-Id`（生产环境由网关校验 JWT 后透传），工具层校验数据归属，只能访问自己的订单/工单
+- 问答接口默认限流 60 次/分钟（`app.rate-limit.chat-per-minute` 可调）
+
+---
+
 ## Demo 一览
 
 | Demo | 端口 | 数据库 | 向量库 | 说明 |
@@ -92,6 +139,7 @@ docker compose up -d milvus
 ### 5. 启动 Demo
 
 ```bash
+export APP_API_KEY=dev-key-123
 cd agent-examples/order-cs-example && mvn spring-boot:run
 ```
 
@@ -106,6 +154,8 @@ curl http://127.0.0.1:8080/actuator/health
 # Agent 问答
 curl -X POST http://127.0.0.1:8080/api/agent/chat \
   -H 'Content-Type: application/json' \
+  -H 'X-API-Key: dev-key-123' \
+  -H 'X-User-Id: U1001' \
   -d '{"question":"订单 ORD-1001 为什么不能退款？"}'
 ```
 
@@ -438,16 +488,22 @@ public class OrderCsExampleApplication { ... }
 # 单轮
 curl -X POST http://127.0.0.1:8080/api/agent/chat \
   -H 'Content-Type: application/json' \
+  -H 'X-API-Key: dev-key-123' \
+  -H 'X-User-Id: U1001' \
   -d '{"question":"订单 ORD-1002 支付成功但状态异常，怎么处理？"}'
 
 # 多轮
 curl -X POST http://127.0.0.1:8080/api/agent/chat \
   -H 'Content-Type: application/json' \
+  -H 'X-API-Key: dev-key-123' \
+  -H 'X-User-Id: U1001' \
   -d '{"sessionId":"sess-xxx","question":"订单号是 ORD-1001，为什么不能退款？"}'
 
 # 切换模式
 curl -X POST http://127.0.0.1:8080/api/agent/chat \
   -H 'Content-Type: application/json' \
+  -H 'X-API-Key: dev-key-123' \
+  -H 'X-User-Id: U1001' \
   -d '{"question":"订单 ORD-1001 为什么不能退款？","mode":"langchain4j"}'
 ```
 

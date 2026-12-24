@@ -164,7 +164,29 @@ function formatSyncResult(result) {
   return `已同步到 ${label}（${collection}）：${result.points} points / ${result.articles} 篇文档`;
 }
 
+const API_KEY_STORAGE = 'agentforge-api-key';
+
+function storedApiKey() {
+  return localStorage.getItem(API_KEY_STORAGE) || '';
+}
+
+function initApiKeyInput() {
+  const input = document.getElementById('apiKeyInput');
+  const save = document.getElementById('apiKeySave');
+  if (!input || !save) return;
+  input.value = storedApiKey();
+  save.addEventListener('click', () => {
+    localStorage.setItem(API_KEY_STORAGE, input.value.trim());
+    save.textContent = '已保存';
+    setTimeout(() => { save.textContent = '保存 Key'; }, 1500);
+  });
+}
+
 async function fetchJson(url, options = {}) {
+  const apiKey = storedApiKey();
+  if (apiKey) {
+    options = { ...options, headers: { ...(options.headers || {}), 'X-API-Key': apiKey } };
+  }
   activeFetchCount += 1;
   const message = loadingMessageForRequest(url, options);
   if (loadingCount === 0) {
@@ -175,6 +197,9 @@ async function fetchJson(url, options = {}) {
   }
   try {
     const response = await fetch(url, options);
+    if (response.status === 401) {
+      throw new Error('401 Unauthorized：请在右上角填写正确的 API Key 后保存');
+    }
     if (!response.ok) {
       const text = await response.text();
       throw new Error(`${response.status} ${response.statusText}: ${text}`);
@@ -534,3 +559,5 @@ loadVectorStoreInfo();
 loadPendingActions();
 switchTab('employees');
 if (state.sessionId) document.getElementById('sessionId').textContent = state.sessionId;
+
+initApiKeyInput();

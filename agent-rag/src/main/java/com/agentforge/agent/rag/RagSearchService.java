@@ -66,7 +66,7 @@ public class RagSearchService {
     public List<KnowledgeDocument> search(String question, int topK, Optional<String> category) {
         long started = System.currentTimeMillis();
         metrics.incrementRagSearch();
-        log.info("开始 RAG 检索 question={} topK={} category={}", question, topK, category.orElse("-"));
+        log.info("开始 RAG 检索 questionLength={} topK={} category={}", question == null ? 0 : question.length(), topK, category.orElse("-"));
         List<KnowledgeDocument> hits = cachedRagSearchService.search(question, topK, category);
         String traceId = MDC.get("traceId");
         if (traceId != null) {

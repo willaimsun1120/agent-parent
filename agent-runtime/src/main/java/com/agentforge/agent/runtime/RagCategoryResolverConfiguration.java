@@ -1,6 +1,5 @@
 package com.agentforge.agent.runtime;
 
-import com.agentforge.agent.core.config.DashScopeProperties;
 import com.agentforge.agent.core.config.RagCategoryProperties;
 import com.agentforge.agent.core.config.RagCategoryProperties.CategoryMapping;
 import com.agentforge.agent.core.spi.RagCategoryResolver;
@@ -16,9 +15,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.web.client.RestClient;
 
 /**
  * RAG 分类解析器自动装配。
@@ -41,14 +37,12 @@ public class RagCategoryResolverConfiguration {
     @ConditionalOnProperty(prefix = "agent.platform.rag-category", name = "enabled", havingValue = "true")
     @ConditionalOnMissingBean(RagCategoryResolver.class)
     RagCategoryResolver ragCategoryResolver(RagCategoryProperties properties,
-                                            DashScopeProperties dashScopeProperties,
-                                            RestClient.Builder restClientBuilder) {
+                                            OpenAiCompatibleChatClient chatClient) {
         KeywordRagCategoryResolver keywordFallback = new KeywordRagCategoryResolver(properties);
         if (RagCategoryProperties.Strategy.LLM == properties.getStrategy()) {
             log.info("RAG 分类解析器已装配 strategy=llm categories={} defaultCategory={}",
                 properties.getCategories().keySet(), properties.getDefaultCategory());
-            return new LlmRagCategoryResolverImpl(properties, dashScopeProperties,
-                restClientBuilder, keywordFallback);
+            return new LlmRagCategoryResolverImpl(properties, chatClient, keywordFallback);
         }
         log.info("RAG 分类解析器已装配 strategy=keyword categories={} defaultCategory={}",
             properties.getCategories().keySet(), properties.getDefaultCategory());
@@ -89,17 +83,17 @@ public class RagCategoryResolverConfiguration {
 
             Optional<String> keywordResult = matchKeywords(question);
             if (keywordResult.isPresent()) {
-                log.debug("RAG 分类关键词命中 category={} question={}", keywordResult.get(), question);
+                log.debug("RAG 分类关键词命中 category={} questionLength={}", keywordResult.get(), question == null ? 0 : question.length());
                 return keywordResult;
             }
 
             Optional<String> regexResult = matchRegex(question);
             if (regexResult.isPresent()) {
-                log.debug("RAG 分类正则命中 category={} question={}", regexResult.get(), question);
+                log.debug("RAG 分类正则命中 category={} questionLength={}", regexResult.get(), question == null ? 0 : question.length());
                 return regexResult;
             }
 
-            log.debug("RAG 分类未命中 question={} fallback={}", question,
+            log.debug("RAG 分类未命中 questionLength={} fallback={}", question.length(),
                 properties.getDefaultCategory() != null ? properties.getDefaultCategory() : "empty");
             return defaultOrEmpty();
         }
@@ -151,19 +145,16 @@ public class RagCategoryResolverConfiguration {
             """;
 
         private final RagCategoryProperties properties;
-        private final DashScopeProperties dashScopeProperties;
+        private final OpenAiCompatibleChatClient chatClient;
         private final KeywordRagCategoryResolver keywordFallback;
-        private final RestClient dashScopeClient;
         private final String categoryListText;
 
         LlmRagCategoryResolverImpl(RagCategoryProperties properties,
-                                   DashScopeProperties dashScopeProperties,
-                                   RestClient.Builder builder,
+                                   OpenAiCompatibleChatClient chatClient,
                                    KeywordRagCategoryResolver keywordFallback) {
             this.properties = properties;
-            this.dashScopeProperties = dashScopeProperties;
+            this.chatClient = chatClient;
             this.keywordFallback = keywordFallback;
-            this.dashScopeClient = builder.baseUrl("https://dashscope.aliyuncs.com").build();
             this.categoryListText = buildCategoryListText();
         }
 
@@ -176,50 +167,30 @@ public class RagCategoryResolverConfiguration {
                 return defaultOrEmpty();
             }
 
-            if (!dashScopeProperties.enabled()) {
-                log.debug("DASHSCOPE_API_KEY 未配置，LLM 分类降级为关键词匹配 question={}", question);
+            if (!chatClient.enabled()) {
+                log.debug("DASHSCOPE_API_KEY 未配置，LLM 分类降级为关键词匹配 questionLength={}", question == null ? 0 : question.length());
                 return keywordFallback.resolve(null, question);
             }
 
             try {
                 return resolveByLlm(question);
             } catch (Exception e) {
-                log.warn("LLM 分类调用失败，降级为关键词匹配 question={} error={}", question, e.getMessage());
+                log.warn("LLM 分类调用失败，降级为关键词匹配 questionLength={} error={}", question.length(), e.getMessage());
                 return keywordFallback.resolve(null, question);
             }
         }
 
-        @SuppressWarnings("unchecked")
         private Optional<String> resolveByLlm(String question) {
             String systemPrompt = SYSTEM_TEMPLATE.formatted(categoryListText);
-
-            Map<String, Object> response = dashScopeClient.post()
-                .uri("/api/v1/services/aigc/text-generation/generation")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + dashScopeProperties.apiKey())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of(
-                    "model", dashScopeProperties.chatModel(),
-                    "input", Map.of("messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", question)
-                    )),
-                    "parameters", Map.of(
-                        "result_format", "message",
-                        "temperature", 0.1
-                    )
-                ))
-                .retrieve()
-                .body(Map.class);
-
-            String rawCategory = parseDashScopeAnswer(response);
+            String rawCategory = chatClient.chat(systemPrompt, question);
             String category = normalizeCategory(rawCategory);
 
             if (category != null) {
-                log.debug("LLM 分类结果 raw={} normalized={} question={}", rawCategory, category, question);
+                log.debug("LLM 分类结果 raw={} normalized={} questionLength={}", rawCategory, category, question == null ? 0 : question.length());
                 return Optional.of(category);
             }
 
-            log.debug("LLM 分类结果无法识别 raw={} question={}", rawCategory, question);
+            log.debug("LLM 分类结果无法识别 raw={} questionLength={}", rawCategory, question == null ? 0 : question.length());
             return defaultOrEmpty();
         }
 
@@ -239,18 +210,6 @@ public class RagCategoryResolverConfiguration {
             return null;
         }
 
-        @SuppressWarnings("unchecked")
-        private String parseDashScopeAnswer(Map<String, Object> response) {
-            if (response == null) return null;
-            Map<String, Object> output = (Map<String, Object>) response.get("output");
-            if (output == null) return null;
-            List<Object> choices = (List<Object>) output.get("choices");
-            if (choices == null || choices.isEmpty()) return null;
-            Map<String, Object> choices0 = (Map<String, Object>) choices.get(0);
-            Map<String, Object> message = (Map<String, Object>) choices0.get("message");
-            if (message == null) return null;
-            return String.valueOf(message.get("content"));
-        }
 
         private String buildCategoryListText() {
             return properties.getCategories().entrySet().stream()

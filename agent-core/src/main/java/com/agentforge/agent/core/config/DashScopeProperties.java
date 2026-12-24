@@ -24,6 +24,6 @@ public record DashScopeProperties(
      * @return 非空且非空白时返回 {@code true}
      */
     public boolean enabled() {
-        return apiKey != null && !apiKey.isBlank();
+        return apiKey != null && !apiKey.isBlank() && !"sk-xxx".equals(apiKey.trim());
     }
 }

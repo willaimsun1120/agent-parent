@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -39,11 +41,13 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        if (!properties.requiresAuth()) {
+        if (!properties.enabled()) {
             return true;
         }
         String path = request.getRequestURI();
-        return path.startsWith("/actuator")
+        // 只放行健康检查与静态页面；actuator 其他端点、所有 /api 接口都必须鉴权。
+        return path.equals("/actuator/health")
+            || path.equals("/actuator/info")
             || path.startsWith("/admin")
             || path.equals("/")
             || path.startsWith("/error");
@@ -59,8 +63,19 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
         throws ServletException, IOException {
+        if (!properties.requiresAuth()) {
+            // 鉴权已启用但未配置 API Key：fail-closed，拒绝而不是放行。
+            response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(
+                "{\"error\":\"Service Unavailable\",\"message\":\"APP_API_KEY is not configured\"}");
+            return;
+        }
         String provided = request.getHeader("X-API-Key");
-        if (properties.apiKey().equals(provided)) {
+        boolean matches = provided != null && MessageDigest.isEqual(
+            properties.apiKey().getBytes(StandardCharsets.UTF_8),
+            provided.getBytes(StandardCharsets.UTF_8));
+        if (matches) {
             filterChain.doFilter(request, response);
             return;
         }

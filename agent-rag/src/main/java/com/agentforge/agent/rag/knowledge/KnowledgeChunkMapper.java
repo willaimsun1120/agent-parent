@@ -1,4 +1,4 @@
-package com.agentforge.hr.cs.knowledge;
+package com.agentforge.agent.rag.knowledge;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 

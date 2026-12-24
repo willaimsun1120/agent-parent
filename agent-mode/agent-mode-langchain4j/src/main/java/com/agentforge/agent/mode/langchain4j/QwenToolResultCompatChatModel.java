@@ -1,13 +1,12 @@
 package com.agentforge.agent.mode.langchain4j;
 
-import dev.langchain4j.agent.tool.ToolSpecification;
-import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.ChatMessageType;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatLanguageModel;
-import dev.langchain4j.model.output.Response;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,35 +16,26 @@ import java.util.List;
  * <p>Qwen 模型不支持连续多条 {@link ToolExecutionResultMessage}，本类将相邻工具结果
  * 合并为单条 {@link UserMessage} 后再委托给底层模型。
  */
-public final class QwenToolResultCompatChatModel implements ChatLanguageModel {
+public final class QwenToolResultCompatChatModel implements ChatModel {
 
-    private final ChatLanguageModel delegate;
+    private final ChatModel delegate;
 
     /**
      * 构造兼容包装器。
      *
      * @param delegate 底层 ChatLanguageModel（通常为 QwenChatModel）
      */
-    public QwenToolResultCompatChatModel(ChatLanguageModel delegate) {
+    public QwenToolResultCompatChatModel(ChatModel delegate) {
         this.delegate = delegate;
     }
 
-    /** {@inheritDoc} 发送前扁平化连续工具结果。 */
+    /** 发送前扁平化连续工具结果。 */
     @Override
-    public Response<AiMessage> generate(List<ChatMessage> messages) {
-        return delegate.generate(flattenConsecutiveToolResults(messages));
-    }
-
-    /** {@inheritDoc} 发送前扁平化连续工具结果。 */
-    @Override
-    public Response<AiMessage> generate(List<ChatMessage> messages, List<ToolSpecification> toolSpecifications) {
-        return delegate.generate(flattenConsecutiveToolResults(messages), toolSpecifications);
-    }
-
-    /** {@inheritDoc} 发送前扁平化连续工具结果。 */
-    @Override
-    public Response<AiMessage> generate(List<ChatMessage> messages, ToolSpecification toolSpecification) {
-        return delegate.generate(flattenConsecutiveToolResults(messages), toolSpecification);
+    public ChatResponse chat(ChatRequest request) {
+        ChatRequest flattened = request.toBuilder()
+            .messages(flattenConsecutiveToolResults(request.messages()))
+            .build();
+        return delegate.chat(flattened);
     }
 
     /**

@@ -17,7 +17,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 })
 @MapperScan(basePackages = {
     "com.agentforge.hr.cs.employee",
-    "com.agentforge.hr.cs.knowledge"
+    "com.agentforge.agent.rag.knowledge"
 })
 @EnableConfigurationProperties({
     AgentPlatformProperties.class,

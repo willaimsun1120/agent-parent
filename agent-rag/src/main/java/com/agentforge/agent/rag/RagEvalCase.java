@@ -30,4 +30,8 @@ public class RagEvalCase {
     public Boolean getEnabled() { return enabled; }
     /** @return 创建时间 */
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setQuestion(String question) { this.question = question; }
+    public void setExpectedDocCode(String expectedDocCode) { this.expectedDocCode = expectedDocCode; }
+    public void setCategory(String category) { this.category = category; }
+    public void setEnabled(Boolean enabled) { this.enabled = enabled; }
 }

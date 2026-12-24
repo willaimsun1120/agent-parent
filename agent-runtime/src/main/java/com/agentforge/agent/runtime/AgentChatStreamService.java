@@ -9,8 +9,13 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import jakarta.annotation.PreDestroy;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -33,11 +38,13 @@ public class AgentChatStreamService {
 
     private final AgentOrchestrator orchestrator;
     private final ObjectMapper objectMapper;
-    private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "agent-chat-stream");
-        t.setDaemon(true);
-        return t;
-    });
+    // 有界线程池：核心 8、最大 32、队列 100，拒绝时直接报错而不是无限创建线程。
+    private final ExecutorService executor = new ThreadPoolExecutor(
+        8, 32, 60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(100), r -> {
+            Thread t = new Thread(r, "agent-chat-stream");
+            t.setDaemon(true);
+            return t;
+        });
 
     public AgentChatStreamService(AgentOrchestrator orchestrator, ObjectMapper objectMapper) {
         this.orchestrator = orchestrator;
@@ -49,24 +56,54 @@ public class AgentChatStreamService {
      */
     public SseEmitter stream(AgentChatRequest request) {
         SseEmitter emitter = new SseEmitter(TIMEOUT_MS);
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        String userId = UserContextHolder.currentUserId().orElse(null);
+        emitter.onCompletion(() -> cancelled.set(true));
+        emitter.onTimeout(() -> cancelled.set(true));
+        emitter.onError(e -> cancelled.set(true));
         Map<String, String> mdcContext = MDC.getCopyOfContextMap();
-        executor.execute(() -> {
+        try {
+            executor.execute(() -> {
             try {
+                if (userId != null) {
+                    UserContextHolder.set(userId);
+                }
+                // 绑定真流式通道：manual 模式生成回答时逐 token 推送
+                StreamSinkHolder.set(delta -> {
+                    if (!cancelled.get()) {
+                        try {
+                            send(emitter, "delta", Map.of("text", delta));
+                        } catch (IOException e) {
+                            cancelled.set(true);
+                        }
+                    }
+                });
                 if (mdcContext != null) {
                     MDC.setContextMap(mdcContext);
                 } else {
                     MDC.clear();
                 }
-                runStream(emitter, request);
+                runStream(emitter, request, cancelled);
             } finally {
+                StreamSinkHolder.clear();
+                UserContextHolder.clear();
                 AgentRequestContextHolder.clear();
                 MDC.clear();
             }
-        });
+            });
+        } catch (RejectedExecutionException ex) {
+            log.warn("SSE 线程池已满，拒绝新流式请求");
+            emitter.completeWithError(new IllegalStateException("服务繁忙，请稍后重试"));
+        }
         return emitter;
     }
 
-    private void runStream(SseEmitter emitter, AgentChatRequest request) {
+    @PreDestroy
+    public void shutdown() {
+        executor.shutdown();
+    }
+
+    private void runStream(SseEmitter emitter, AgentChatRequest request, AtomicBoolean cancelled) {
         AgentMode mode = AgentMode.from(request == null ? null : request.mode());
         try {
             send(emitter, "meta", Map.of(
@@ -105,7 +142,12 @@ public class AgentChatStreamService {
             }
 
             String answer = response.answer() == null ? "" : response.answer();
-            for (int i = 0; i < answer.length(); i += CHUNK_SIZE) {
+            // 已通过真流式逐 token 推送过则不再切片模拟
+            for (int i = 0; !StreamSinkHolder.wasStreamed() && i < answer.length(); i += CHUNK_SIZE) {
+                if (cancelled.get()) {
+                    log.info("SSE 客户端已断开，停止推送 traceId={}", response.traceId());
+                    return;
+                }
                 int end = Math.min(i + CHUNK_SIZE, answer.length());
                 send(emitter, "delta", Map.of("text", answer.substring(i, end)));
                 try {

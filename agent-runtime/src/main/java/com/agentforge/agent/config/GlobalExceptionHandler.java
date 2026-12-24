@@ -63,6 +63,14 @@ public class GlobalExceptionHandler {
      * @param ex 运行时异常
      * @return 500 统一错误响应
      */
+    /** 数据归属校验失败返回 403，不泄露资源是否存在。 */
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<Map<String, Object>> handleSecurityException(SecurityException ex) {
+        log.warn("SecurityException message={}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .body(buildBody(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权访问该数据"));
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, Object>> handleRuntimeException(RuntimeException ex) {
         // SSE 已提交 text/event-stream 时不能再写 JSON，避免二次异常刷屏
@@ -79,6 +87,7 @@ public class GlobalExceptionHandler {
         return switch (code) {
             case MODE_NOT_REGISTERED -> HttpStatus.BAD_REQUEST;
             case CLARIFICATION_REQUIRED -> HttpStatus.BAD_REQUEST;
+            case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case ACTION_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case ACTION_NOT_PENDING -> HttpStatus.CONFLICT;
             case ACTION_UNSUPPORTED -> HttpStatus.BAD_REQUEST;

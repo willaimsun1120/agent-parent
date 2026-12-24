@@ -1,4 +1,4 @@
-package com.agentforge.hr.cs.knowledge;
+package com.agentforge.agent.rag.knowledge;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.agentforge.agent.cache.AgentCacheEvictionService;
@@ -19,7 +19,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * 知识库向量入库服务（Qdrant / Milvus 可切换）。
+ * 知识库向量入库服务。
+ *
+ * <p>通过 {@link VectorStore} SPI 写入 Qdrant 或 Milvus，与具体向量引擎解耦。
  */
 @Service
 public class KnowledgeIngestionService implements KnowledgeIngestionFacade, LocalKnowledgeSource {

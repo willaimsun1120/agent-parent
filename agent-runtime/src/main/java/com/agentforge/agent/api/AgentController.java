@@ -6,6 +6,8 @@ import com.agentforge.agent.core.api.AgentChatResponse;
 import com.agentforge.agent.core.api.AgentConversationPageView;
 import com.agentforge.agent.runtime.AgentChatStreamService;
 import com.agentforge.agent.runtime.AgentOrchestrator;
+import com.agentforge.agent.runtime.TokenUsageTracker;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -29,13 +31,22 @@ public class AgentController {
     private final AgentOrchestrator orchestrator;
     private final AgentChatStreamService chatStreamService;
     private final AgentConversationService conversationService;
+    private final TokenUsageTracker tokenUsageTracker;
 
     public AgentController(AgentOrchestrator orchestrator,
                            AgentChatStreamService chatStreamService,
-                           AgentConversationService conversationService) {
+                           AgentConversationService conversationService,
+                           TokenUsageTracker tokenUsageTracker) {
         this.orchestrator = orchestrator;
         this.chatStreamService = chatStreamService;
         this.conversationService = conversationService;
+        this.tokenUsageTracker = tokenUsageTracker;
+    }
+
+    /** Token 用量与估算费用快照（按 provider/model）。 */
+    @GetMapping("/token-usage")
+    public Map<String, Map<String, Object>> tokenUsage() {
+        return tokenUsageTracker.snapshot();
     }
 
     @PostMapping("/chat")

@@ -1,6 +1,7 @@
 package com.agentforge.agent.autoconfigure;
 
 import com.agentforge.agent.config.ApiKeyProperties;
+import com.agentforge.agent.core.config.ChatModelProperties;
 import com.agentforge.agent.core.config.ClarificationBizKeyProperties;
 import com.agentforge.agent.core.config.DashScopeProperties;
 import com.agentforge.agent.core.config.AgentPlatformProperties;
@@ -10,6 +11,7 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Agent 平台自动装配入口（Starter 核心）。
@@ -25,6 +27,7 @@ import org.springframework.context.annotation.ComponentScan;
  * </ul>
  */
 @AutoConfiguration
+@EnableScheduling
 @ComponentScan(basePackages = {
     "com.agentforge.agent.action",
     "com.agentforge.agent.api",
@@ -52,6 +55,7 @@ import org.springframework.context.annotation.ComponentScan;
     RagCategoryProperties.class,
     VectorStoreProperties.class,
     DashScopeProperties.class,
+    ChatModelProperties.class,
     ApiKeyProperties.class
 })
 public class AgentPlatformAutoConfiguration {

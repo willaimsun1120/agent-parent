@@ -114,7 +114,7 @@ public class AgentScopeOrderToolAdapter {
     public String searchKnowledge(
         @ToolParam(name = "question", description = "客服原始问题") String question) {
         return AgentRequestContextHolder.callWith(prepared, () -> {
-            log.info("AgentScope 工具开始检索知识库 question={}", question);
+            log.info("AgentScope 工具开始检索知识库 questionLength={}", question == null ? 0 : question.length());
             recordCall("search_knowledge", "question=" + question);
             List<KnowledgeDocument> hits = orderTools.searchKnowledge(question, prepared.category());
             if (hits.isEmpty()) {
