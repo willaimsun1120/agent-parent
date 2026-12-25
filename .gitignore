@@ -52,8 +52,9 @@ application-playlet-app-local.yml
 /.mvn/
 /.vscode/
 
-# 本地文档目录（计划、PRD 等），不纳入版本管理
-/docs/
+# 本地文档目录（计划、PRD 等），不纳入版本管理；演示视频例外
+/docs/*
+!/docs/agentforge-demo.mp4
 
 openapi.vscode
 
