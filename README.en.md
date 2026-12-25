@@ -16,7 +16,7 @@ The platform layer provides orchestration, RAG, HITL, and observability. Busines
 
 3m30s narrated walkthrough (Chinese voiceover + subtitles): what each feature is, why it exists, and how it is implemented.
 
-[▶ Watch the demo video](docs/agentforge-demo.mp4)
+https://github.com/user-attachments/assets/a4b58dd0-6c7b-4cdc-91c3-ac97834899fa
 
 ## Features
 
