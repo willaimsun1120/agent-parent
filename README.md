@@ -15,8 +15,6 @@
 
 ## 演示视频
 
-3 分 30 秒功能讲解（带配音字幕）：每个功能是什么、有什么用、底层怎么实现。
-
 https://github.com/user-attachments/assets/a4b58dd0-6c7b-4cdc-91c3-ac97834899fa
 
 
