@@ -1,10 +1,17 @@
 import { loadingBar } from '../naive.js';
 
+export const API_KEY_STORAGE = 'agentforge-api-key';
+export function storedApiKey() { return localStorage.getItem(API_KEY_STORAGE) || ''; }
+function authHeaders(headers = {}) {
+  const key = storedApiKey();
+  return key ? { ...headers, 'X-API-Key': key } : headers;
+}
+
 export async function fetchJson(base, url, options = {}) {
   const fullUrl = `${base}${url}`;
   loadingBar.start();
   try {
-    const response = await fetch(fullUrl, options);
+    const response = await fetch(fullUrl, { ...options, headers: authHeaders(options.headers) });
     if (!response.ok) {
       const text = await response.text();
       throw new Error(`${response.status} ${response.statusText}: ${text}`);
@@ -25,11 +32,11 @@ export async function streamAgentChat(base, body, handlers = {}) {
   const fullUrl = `${base}/api/agent/chat/stream`;
   const response = await fetch(fullUrl, {
     method: 'POST',
-    headers: {
+    headers: authHeaders({
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
       'Cache-Control': 'no-cache'
-    },
+    }),
     body: JSON.stringify(body || {})
   });
   if (!response.ok) {

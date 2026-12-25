@@ -8,7 +8,8 @@ import {
   NSpace,
   NButton,
   NDropdown,
-  NIcon
+  NIcon,
+  NInput
 } from 'naive-ui';
 import { SettingsOutline } from '@vicons/ionicons5';
 import { themeOverrides } from './naive';
@@ -16,6 +17,11 @@ import OrderConsole from './views/OrderConsole.vue';
 import HrConsole from './views/HrConsole.vue';
 
 const activeDemo = ref('order');
+const apiKey = ref(localStorage.getItem('agentforge-api-key') || '');
+function saveApiKey() {
+  localStorage.setItem('agentforge-api-key', apiKey.value.trim());
+  location.reload();
+}
 
 const demos = [
   { id: 'order', label: '订单客服' },
@@ -60,12 +66,18 @@ function openOps(key) {
             </n-button>
           </n-space>
 
-          <n-dropdown :options="opsOptions" trigger="click" @select="openOps">
+          <n-space :size="6" align="center">
+            <n-input v-model:value="apiKey" type="password" show-password-on="click"
+                     placeholder="API Key" size="small" style="width: 180px"
+                     @keyup.enter="saveApiKey" />
+            <n-button size="small" round @click="saveApiKey">保存 Key</n-button>
+            <n-dropdown :options="opsOptions" trigger="click" @select="openOps">
             <n-button size="small" round secondary>
               <template #icon><n-icon :component="SettingsOutline" /></template>
               运维
             </n-button>
-          </n-dropdown>
+            </n-dropdown>
+          </n-space>
         </div>
       </n-layout-header>
 
