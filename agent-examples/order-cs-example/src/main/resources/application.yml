@@ -87,9 +87,9 @@ mybatis-plus:
 app:
   # 对话模型：provider=dashscope 用百炼，provider=deepseek 用 DeepSeek（api-key 填 DeepSeek 的）
   chat-model:
-    provider: ${CHAT_MODEL_PROVIDER:dashscope}
+    provider: ${CHAT_MODEL_PROVIDER:deepseek}
     base-url: ${CHAT_MODEL_BASE_URL:}
-    api-key: ${CHAT_MODEL_API_KEY:${DASHSCOPE_API_KEY:sk-xxx}}
+    api-key: ${CHAT_MODEL_API_KEY:${DASHSCOPE_API_KEY:sk-4ca47d682ab14ce3bf082e4b6e370724}}
     model: ${CHAT_MODEL_NAME:}
     # 容灾备用模型（可选）：主模型失败时自动切换
     fallback-provider: ${CHAT_MODEL_FALLBACK_PROVIDER:}
@@ -98,7 +98,7 @@ app:
     fallback-model: ${CHAT_MODEL_FALLBACK_NAME:}
   security:
     enabled: ${APP_API_KEY_ENABLED:true}
-    api-key: ${APP_API_KEY:}
+    api-key: ${APP_API_KEY:123456}
 
 jetcache:
   statIntervalMinutes: 15
