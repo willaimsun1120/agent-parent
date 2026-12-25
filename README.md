@@ -90,7 +90,7 @@ export CHAT_MODEL_FALLBACK_API_KEY=sk-备用Key
 ### 环境要求
 
 ```text
-Java 17 · Maven 3.9+ · MySQL 8 · Docker Desktop
+Java 17 · Maven 3.9+ · Docker Desktop（MySQL 8 由 docker compose 提供）
 DASHSCOPE_API_KEY（可选；未配置时 manual 模式使用本地模板回答）
 ```
 
@@ -104,16 +104,21 @@ mvn test
 
 ### 2. 准备 MySQL
 
+默认用 docker compose 自带的 MySQL 8（见第 4 步），两个 Demo 的库
+`order_agent_demo` / `hr_agent_demo` 会自动创建，连接默认值
+（127.0.0.1:3306、root / root123456）与 `application.yml` 一致，无需额外配置。
+
+如需改端口或密码，或使用自备 MySQL，用环境变量覆盖：
+
 ```bash
 export MYSQL_HOST=127.0.0.1
 export MYSQL_PORT=3306
 export MYSQL_USERNAME=root
-export MYSQL_PASSWORD=root123456
+export MYSQL_PASSWORD=root123456   # compose 里对应 MYSQL_ROOT_PASSWORD，改这里即可同步
 export MYSQL_DATABASE=order_agent_demo
-
-mysql -h 127.0.0.1 -P 3306 -u root -p \
-  -e "CREATE DATABASE IF NOT EXISTS order_agent_demo DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
+
+> 本地默认密码仅供演示；共享/生产环境务必覆盖 `MYSQL_PASSWORD`。
 
 ### 3. 配置 LLM（可选）
 
@@ -126,7 +131,7 @@ export DASHSCOPE_API_KEY=你的百炼APIKey
 ### 4. 启动基础设施
 
 ```bash
-docker compose up -d qdrant redis prometheus grafana
+docker compose up -d mysql qdrant redis prometheus grafana
 ```
 
 Apple Silicon 上 Milvus 启动失败时：
@@ -218,7 +223,7 @@ agent-parent/
 │   └── all_demos_full.sql
 ├── observability/                     # Prometheus 配置
 │   └── prometheus.yml
-├── docker-compose.yml                 # Qdrant / Milvus / Redis / Prometheus / Grafana
+├── docker-compose.yml                 # MySQL / Qdrant / Milvus / Redis / Prometheus / Grafana
 ├── docker-compose.override.example.yml
 └── pom.xml                            # Maven 父 POM
 ```

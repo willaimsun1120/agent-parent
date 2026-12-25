@@ -90,7 +90,7 @@ export CHAT_MODEL_FALLBACK_API_KEY=sk-backup-key
 ### Requirements
 
 ```text
-Java 17 · Maven 3.9+ · MySQL 8 · Docker Desktop
+Java 17 · Maven 3.9+ · Docker Desktop (MySQL 8 provided by docker compose)
 DASHSCOPE_API_KEY (optional; manual mode uses local templates without it)
 ```
 
@@ -104,16 +104,13 @@ mvn test
 
 ### 2. Prepare MySQL
 
-```bash
-export MYSQL_HOST=127.0.0.1
-export MYSQL_PORT=3306
-export MYSQL_USERNAME=root
-export MYSQL_PASSWORD=root123456
-export MYSQL_DATABASE=order_agent_demo
-
-mysql -h 127.0.0.1 -P 3306 -u root -p \
-  -e "CREATE DATABASE IF NOT EXISTS order_agent_demo DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-```
+MySQL 8 ships with docker compose (step 4): both demo databases
+(`order_agent_demo` / `hr_agent_demo`) are created automatically and the
+defaults (127.0.0.1:3306, root / root123456) match `application.yml`,
+so no extra setup is needed. Override via `MYSQL_HOST` / `MYSQL_PORT` /
+`MYSQL_USERNAME` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` to use your own
+MySQL or change the password (the compose root password follows
+`MYSQL_PASSWORD`). The default password is for local demos only.
 
 ### 3. Configure LLM (optional)
 
@@ -126,7 +123,7 @@ export DASHSCOPE_API_KEY=your-dashscope-api-key
 ### 4. Start infrastructure
 
 ```bash
-docker compose up -d qdrant redis prometheus grafana
+docker compose up -d mysql qdrant redis prometheus grafana
 ```
 
 On Apple Silicon, if Milvus fails to start:

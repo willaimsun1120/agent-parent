@@ -1,6 +1,27 @@
 name: agent-parent
 
 services:
+  mysql:
+    image: ${MYSQL_IMAGE:-docker.m.daocloud.io/library/mysql:8.0}
+    container_name: agent-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      # 与两个 Demo 的 application.yml 默认值一致，本地克隆即可直接启动；
+      # 生产/共享环境务必用 MYSQL_ROOT_PASSWORD 覆盖。
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-root123456}
+      TZ: Asia/Shanghai
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
   qdrant:
     image: ${QDRANT_IMAGE:-docker.m.daocloud.io/qdrant/qdrant:v1.12.4}
     container_name: agent-qdrant
@@ -68,5 +89,6 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
 
 volumes:
+  mysql_data:
   qdrant_data:
   milvus_data:
